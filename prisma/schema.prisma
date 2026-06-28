@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+  // output   = "./generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  CUSTOMER
+  OPERATOR
+  DISPATCHER
+  COURIER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  AGREED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model User {
+  id       Int      @id @default(autoincrement())
+  login    String   @unique
+  email    String   @unique
+  password String
+  role     UserRole @default(CUSTOMER)
+
+  sessions  Session[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  refreshTokens    RefreshToken[]
+  customerOrders   Order[]        @relation("CustomerOrders")
+  courierOrders    Order[]        @relation("CourierOrders")
+  dispatcherOrders Order[]        @relation("DispatcherOrders")
+  operatorOrders   Order[]        @relation("OperatorOrders")
+
+  @@index([login])
+  @@index([email])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        Int      @id @default(autoincrement())
+  token     String   @unique
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isValid   Boolean  @default(true)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([token])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent String?
+  ip        String?
+  isValid   Boolean  @default(true)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Order {
+  id         Int         @id @default(autoincrement())
+  customerId Int
+  customer   User        @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Cascade)
+  items      OrderItem[]
+
+  totalCost Int
+  status    OrderStatus @default(PENDING)
+
+  deliveryAddress String
+  deliveryLat     Float
+  deliveryLon     Float
+
+  dispatcherId Int?
+  dispatcher   User? @relation("DispatcherOrders", fields: [dispatcherId], references: [id], onDelete: SetNull)
+  courierId    Int?
+  courier      User? @relation("CourierOrders", fields: [courierId], references: [id], onDelete: SetNull)
+  operatorId   Int?
+  operator     User? @relation("OperatorOrders", fields: [operatorId], references: [id], onDelete: SetNull)
+
+  term       DateTime
+  approvedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([customerId])
+  @@index([courierId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id      Int   @id @default(autoincrement())
+  orderId Int
+  order   Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  productId Int
+  product   Catalog @relation(fields: [productId], references: [id])
+  name      String
+  class     String
+  stamp     String
+  price     Int // Цена за 1 шт.
+  quantity  Int
+  total     Int // Итого за эту позицию (price * quantity)
+
+  @@map("order_items")
+}
+
+model Catalog {
+  id    Int    @id @default(autoincrement())
+  name  String
+  class String
+  stamp String
+  price Int
+
+  orderItems OrderItem[]
+
+  @@map("products")
+}
